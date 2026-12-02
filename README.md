@@ -32,6 +32,10 @@ A modern take on the classic Defender arcade game with infinite worlds, retro pi
 4. **Master the Infinite World** - fly forever to the right with ever-increasing difficulty
 5. **Achieve High Scores** on the persistent leaderboard
 
+## Upgrade shop
+
+Enemy defeats earn credits, shown separately from score. The shop marks unaffordable upgrades and shows the exact shortfall. Click an affordable upgrade, or use Tab to focus it and press Enter.
+
 ## 🛠️ Technical Details
 
 - **Built with**: HTML5 Canvas + Vanilla JavaScript

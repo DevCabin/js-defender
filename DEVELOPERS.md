@@ -19,7 +19,7 @@ Use **arrows or WASD** to move, **Space** to fire, **B** for the game's bomb, an
 | [index.html](index.html) | All of the game: page layout, styles, Canvas drawing, rules, inputs, and sound. |
 | [README.md](README.md) | Player-facing overview and controls. For exact current behavior, use this guide and the code. |
 | [vercel.json](vercel.json) | Static hosting configuration. Vercel serves the HTML page; it does not run the game logic. |
-| [tests/movement.test.cjs](tests/movement.test.cjs) | Node regression checks for ship motion, keyboard parity, and the Sandworm entrance. |
+| [tests/movement.test.cjs](tests/movement.test.cjs), [tests/shop.test.cjs](tests/shop.test.cjs) | Node regression checks for ship motion, the Sandworm entrance, prices, purchases, and duplicate shop closes. |
 
 **Where to open the code:** Search for `function gameLoop` near the bottom of `index.html`. Keep a second editor tab on the top of the same file so you can jump between the loop and the state it updates.
 
@@ -92,7 +92,9 @@ While Space stays held, `updatePlayer()` accumulates elapsed time until it's rea
 
 ### Spend credits: Spawning and Updates → Shop → Upgrades → Weapons
 
-Defeating enemies adds **credits**. `showShop()` reads that balance; `updateShopButtons()` renders each tier still available and highlights the offers you can afford. `purchaseUpgrade()` checks the balance and tier limit, deducts credits, increments the named tier, and redraws the choices. When play resumes, the shooting and pickup functions read the new tiers. The shop doesn't fire a projectile itself.
+Defeating enemies adds **credits**, which you can track in the HUD before the shop opens. `upgradeCatalog` stores the name and three prices for each item; `getUpgradeOffer()` turns the current tier into the next available offer. The same offer supplies both the displayed price and the actual charge. `updateShopButtons()` creates real buttons with click listeners and disables unaffordable ones with an exact shortfall. `purchaseUpgrade()` checks that the shop is open, verifies the offer and balance, deducts credits, and updates the tier, HUD, and status message. When play resumes, the shooting and pickup functions read the new tiers.
+
+**Keyboard detail:** A focused button already knows how to handle Enter. The document-level Enter shortcut now leaves the button alone instead of also closing the shop. `shopClosing` keeps a rapid click and key press from scheduling two animation loops during the fade. On a short screen, the shop itself scrolls so its offers and **Continue Game** can all be reached.
 
 ### Hear or save the result: Audio and Scores
 
@@ -105,12 +107,12 @@ The two **Audio** sections do different work. The first creates a Web Audio cont
 | The speed limit or steering feel | `SHIP_SPEED`, `SHIP_THRUST_TIME`, `SHIP_BRAKE_TIME` | Tap, hold, release, reverse, and try a diagonal. Confirm a higher frame rate doesn't make flying faster. |
 | An enemy's silhouette or color | The corresponding branch of `draw()` | Check the art still lines up with the enemy's rectangle. If only the art changes, hit detection stays the same. |
 | How often a threat appears | `spawnEnemy()` or the boss timers | Check the opening minute and a later part of the run separately. |
-| An upgrade price | `updateShopButtons()`, then read `purchaseUpgrade()` | Try unaffordable and affordable purchases, then continue and check the purchased effect. |
+| An upgrade price | `upgradeCatalog` and `getUpgradeOffer()`, then read `purchaseUpgrade()` | Try unaffordable and affordable purchases, then continue and check the purchased effect. |
 
 For a safe first exercise, change only the ship's max speed in a local copy. Predict what changes and what stays the same, then test one-second straight and diagonal moves. Leave the weapon and enemy timings alone. Use the same method on a future patch: change one setting, predict where the result will show up, and check it at the game's actual controls.
 
 ```sh
-node --test tests/movement.test.cjs
+node --test tests/movement.test.cjs tests/shop.test.cjs
 ```
 
-The tests run the inline game script in a small mocked browser environment. They catch motion regressions without a Canvas renderer; they do **not** prove that the game looks or feels right. In a real browser, smoke-test Start, steering, firing, entering and leaving the shop, and **Play Again**. A Vercel deployment is separate from a GitHub push; when checking the public build, verify the page is serving the intended revision before judging the change.
+The tests run the inline game script in a small mocked browser environment. They catch movement and shop regressions without a Canvas renderer; they do **not** prove that the game looks or feels right. In a real browser, smoke-test Start, steering, firing, entering and leaving the shop, and **Play Again**. A Vercel deployment is separate from a GitHub push; when checking the public build, verify the page is serving the intended revision before judging the change.

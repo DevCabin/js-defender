@@ -35,18 +35,21 @@
   button:hover { background: #6272a4; }
   button.affordable { background: #50fa7b; color: #282a36; }
   button.affordable:hover { background: #7bfaad; }
+  #shopScreen button:disabled { opacity: .58; cursor: not-allowed; }
+  #shopStatus { min-height: 1.4em; color: #f1fa8c; }
   #shopScreen {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
     text-align: center; z-index: 20; background: rgba(40,42,54,0.95);
     padding: 20px; border: 2px solid #6272a4; border-radius: 8px;
-    opacity: 0; transition: opacity 0.3s ease-in-out; display: none; width: min(640px, 95vw);
+    opacity: 0; transition: opacity 0.3s ease-in-out; display: none; width: min(640px, calc(100vw - 24px));
+    box-sizing: border-box; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain;
   }
   #shopScreen.show { opacity: 1; }
   .upgrade { text-align: left; margin: 12px 0; padding: 10px; border: 1px dashed #6272a4; border-radius: 6px; }
 </style>
 </head>
 <body>
-<canvas id="gameCanvas" width="1200" height="600"></canvas>
+<canvas id="gameCanvas" width="1200" height="600" tabindex="-1"></canvas>
 
 <div id="ui">
   <div>Score: <span id="score">0</span></div>
@@ -55,6 +58,7 @@
   <div>Shield: <span id="shield">100</span>%</div>
   <div>Time: <span id="time">0</span>s</div>
   <div>Parsecs: <span id="distance">0</span></div>
+  <div>Credits: <span id="runCredits">0</span></div>
   <div style="margin-top: 10px;">
     <div style="color: #50fa7b; font-size: 12px;">POWER</div>
     <canvas id="powerMeter" width="100" height="20" style="border: 1px solid #6272a4; background: #282a36;"></canvas>
@@ -92,11 +96,12 @@
   <button onclick="resetGame()">PLAY AGAIN</button>
 </div>
 
-<div id="shopScreen">
-  <h1>UPGRADE SHOP</h1>
+<div id="shopScreen" aria-labelledby="shopTitle">
+  <h1 id="shopTitle" tabindex="-1">UPGRADE SHOP</h1>
   <p id="shopCredits">Credits: 0</p>
+  <p id="shopStatus" role="status" tabindex="-1"></p>
   <div id="shopUpgrades"></div>
-  <button onclick="closeShop()">CONTINUE GAME</button>
+  <button id="continueGame" onclick="closeShop()">CONTINUE GAME</button>
 </div>
 
 <script>
@@ -152,7 +157,8 @@ document.addEventListener('keydown', (e)=>{
   }
   if (key === 'b' && gameState === 'playing' && !editing) dropBomb();
   if (key === 't' && gameState === 'playing' && !editing) fireTorpedo();
-  if (e.key === 'Enter'){
+  // A focused button already handles Enter natively. Do not also close the shop.
+  if(e.key==='Enter'&&!(e.target instanceof HTMLElement&&e.target.closest('button'))){
     if (gameState === 'start') startGame();
     else if (gameState === 'shop') closeShop();
   }
@@ -247,7 +253,7 @@ function resetGameVars(){
   lastBossTime=0; shootTimerMs=0; homingMissileTimerMs=0; torpedoTimerMs=0;
   player.x=100; player.y=300; player.vx=0; player.vy=0;
   bullets=[]; enemies=[]; explosions=[]; powerUps=[];
-  cameraX=0; distanceTraveled=0; credits=0; lastShopTime=0;
+  cameraX=0; distanceTraveled=0; credits=0; lastShopTime=0; shopClosing=false;
   lastSandwormTime = -1;
 
   upgrades = { plasma:0, missiles:0, homing:0, bombCapacity:0, torpedo:0 };
@@ -359,7 +365,7 @@ function saucerScaleForTier(tier){
 }
 
 let credits = 0;
-let lastShopTime = 0;
+let lastShopTime = 0, shopClosing = false;
 let lastSandwormTime = -1;
 const SANDWORM_FIRST_MS = 180000; // ~3 minutes
 const SANDWORM_COOLDOWN_MS = 90000;
@@ -921,6 +927,7 @@ function updateUI(){
   document.getElementById('shield').textContent = Math.max(0, shield);
   document.getElementById('time').textContent = Math.floor(gameTime/1000);
   document.getElementById('distance').textContent = Math.floor(distanceTraveled/100);
+  document.getElementById('runCredits').textContent = credits;
   updateShipLevelUI();
 
   const pm = document.getElementById('powerMeter');
@@ -950,63 +957,84 @@ function playBombExplosionSound(){ playSound(100,0.3,'sawtooth',0.1); setTimeout
 function playPowerUpSound(){ playSound(400,0.1,'sine',0.06); setTimeout(()=>playSound(600,0.1,'sine',0.06),50); }
 
 /* ================== Shop (tiers to 3) ================== */
-function showShop(){
-  gameState='shop'; lastShopTime=gameTime; clearKeys();
-  document.getElementById('shopCredits').textContent = `Credits: ${credits}`;
-  updateShopButtons();
-  const s=document.getElementById('shopScreen'); s.style.display='block'; setTimeout(()=>s.classList.add('show'),10);
+const upgradeCatalog={
+  plasma:{name:'Plasma Blaster',prices:[100,200,350],detail:'Replaces the laser with a larger, stronger plasma shot.'},
+  missiles:{name:'Missiles',prices:[100,200,350],detail:'Adds angled shots alongside the primary fire.'},
+  homing:{name:'Homing Missiles',prices:[200,400,600],detail:'Adds shots that chase targets in the game.'},
+  bombCapacity:{name:'Bomb Capacity',prices:[150,250,350],detail:'Raises the number of bombs you can carry.'},
+  torpedo:{name:'Torpedo Launcher',prices:[300,450,600],detail:'Unlocks or improves the separate shot on T.'}
+};
+function getUpgradeOffer(which){
+  if(!Object.hasOwn(upgradeCatalog,which)||upgrades[which]>=3)return null;
+  const {name,prices,detail}=upgradeCatalog[which],tier=upgrades[which]+1;
+  return {name,tier,cost:prices[tier-1],detail};
 }
-function tierLabel(name, tier){ return `${name} TIER ${tier} of 3`; }
+function paintCredits(){
+  document.getElementById('shopCredits').textContent=`Credits: ${credits}`;
+  document.getElementById('runCredits').textContent=credits;
+}
+function showShop(){
+  if(gameState!=='playing')return;
+  gameState='shop'; lastShopTime=gameTime; clearKeys();
+  paintCredits();
+  document.getElementById('shopStatus').textContent='Buy an upgrade or save your credits for the next visit.';
+  updateShopButtons();
+  const s=document.getElementById('shopScreen');
+  s.style.display='block';s.scrollTop=0;
+  document.getElementById('continueGame').disabled=false;
+  document.getElementById('shopTitle').focus({preventScroll:true});
+  setTimeout(()=>{if(!shopClosing)s.classList.add('show');},10);
+}
 function updateShopButtons(){
-  const c=document.getElementById('shopUpgrades'); c.innerHTML='';
-  const add = (html)=>{ c.innerHTML += html; };
-
-  if (upgrades.plasma < 3){
-    const next=upgrades.plasma+1, cost=[0,100,200,350][next];
-    add(`<div class="upgrade"><h3>${tierLabel('PLASMA BLASTER', next)} - ${cost} Credits</h3><p>Stronger, larger plasma with faster bolts. Current: ${upgrades.plasma}/3</p><button onclick="purchaseUpgrade('plasma', ${cost})" ${credits>=cost?'class="affordable"':''}>${upgrades.plasma===0?'PURCHASE':'UPGRADE'}</button></div>`);
+  const c=document.getElementById('shopUpgrades');
+  c.replaceChildren();
+  for(const which of Object.keys(upgradeCatalog)){
+    const offer=getUpgradeOffer(which);
+    if(!offer)continue;
+    const {name,tier,cost,detail}=offer, shortfall=Math.max(0,cost-credits);
+    const card=document.createElement('div'),heading=document.createElement('h3');
+    const summary=document.createElement('p'),button=document.createElement('button');
+    card.className='upgrade';
+    heading.textContent=`${name.toUpperCase()} · TIER ${tier} OF 3 · ${cost} CREDITS`;
+    summary.textContent=detail;
+    button.type='button';
+    button.disabled=shortfall>0||shopClosing;
+    button.textContent=shortfall>0?`Need ${shortfall} more ${shortfall===1?'credit':'credits'}`:tier===1?'Purchase':'Upgrade';
+    button.setAttribute('aria-label',button.disabled?`${name}: ${button.textContent}`:
+      `${button.textContent} ${name} tier ${tier} for ${cost} credits`);
+    if(!button.disabled)button.className='affordable';
+    button.addEventListener('click',()=>purchaseUpgrade(which));
+    card.append(heading,summary,button);c.append(card);
   }
-  if (upgrades.missiles < 3){
-    const next=upgrades.missiles+1, cost=[0,100,200,350][next];
-    add(`<div class="upgrade"><h3>${tierLabel('MISSILES', next)} - ${cost} Credits</h3><p>More rockets, angled nose launch. Current: ${upgrades.missiles}/3</p><button onclick="purchaseUpgrade('missiles', ${cost})" ${credits>=cost?'class="affordable"':''}>${upgrades.missiles===0?'PURCHASE':'UPGRADE'}</button></div>`);
-  }
-  if (upgrades.homing < 3){
-    const next=upgrades.homing+1, cost=[0,200,400,600][next];
-    add(`<div class="upgrade"><h3>${tierLabel('HOMING MISSILES', next)} - ${cost} Credits</h3><p>More homers, better coverage. Current: ${upgrades.homing}/3</p><button onclick="purchaseUpgrade('homing', ${cost})" ${credits>=cost?'class="affordable"':''}>${upgrades.homing===0?'PURCHASE':'UPGRADE'}</button></div>`);
-  }
-  if (upgrades.bombCapacity < 3){
-    const next=upgrades.bombCapacity+1, cost=[0,150,250,350][next];
-    const caps=[9,20,35,50];
-    add(`<div class="upgrade"><h3>${tierLabel('BOMB CAPACITY', next)} - ${cost} Credits</h3><p>Max bombs → ${caps[next]}. Current: ${upgrades.bombCapacity}/3</p><button onclick="purchaseUpgrade('bombCapacity', ${cost})" ${credits>=cost?'class="affordable"':''}>${upgrades.bombCapacity===0?'PURCHASE':'UPGRADE'}</button></div>`);
-  }
-  if (upgrades.torpedo < 3){
-    const next=upgrades.torpedo+1, cost=[0,300,450,600][next];
-    const cds=['Locked','1.4s','1.1s','0.9s'];
-    add(`<div class="upgrade"><h3>${tierLabel('TORPEDO LAUNCHER', next)} - ${cost} Credits</h3><p>Unlock/boost T: damage up, cooldown ${cds[next]}.</p><button onclick="purchaseUpgrade('torpedo', ${cost})" ${credits>=cost?'class="affordable"':''}>${upgrades.torpedo===0?'PURCHASE':'UPGRADE'}</button></div>`);
-  }
+  if(!c.childElementCount)c.textContent='All upgrades are maxed out.';
 }
 function closeShop(){
+  if(gameState!=='shop'||shopClosing)return;
+  shopClosing=true;
+  document.getElementById('continueGame').disabled=true;
+  document.querySelectorAll('#shopUpgrades button').forEach(button=>button.disabled=true);
   const s=document.getElementById('shopScreen');
   s.classList.remove('show');
   setTimeout(()=>{
     s.style.display='none';
+    shopClosing=false;
     gameState='playing';
-    lastShopTime = gameTime + 5000;
+    lastShopTime=gameTime+5000;
+    canvas.focus({preventScroll:true});
     startMainLoop();
   },300);
 }
-function purchaseUpgrade(which, cost){
-  if (credits < cost) return;
-  if (which==='plasma' && upgrades.plasma>=3) return;
-  if (which==='missiles' && upgrades.missiles>=3) return;
-  if (which==='homing' && upgrades.homing>=3) return;
-  if (which==='bombCapacity' && upgrades.bombCapacity>=3) return;
-  if (which==='torpedo' && upgrades.torpedo>=3) return;
-
-  credits -= cost;
-  upgrades[which] += 1;
+function purchaseUpgrade(which){
+  const offer=getUpgradeOffer(which);
+  if(gameState!=='shop'||shopClosing||!offer||credits<offer.cost)return false;
+  credits-=offer.cost;
+  upgrades[which]=offer.tier;
   updateShipLevelUI();
-  document.getElementById('shopCredits').textContent=`Credits: ${credits}`;
+  paintCredits();
   updateShopButtons();
+  document.getElementById('shopStatus').textContent=`${offer.name} tier ${offer.tier} bought for ${offer.cost} credits.`;
+  document.getElementById('shopStatus').focus();
+  return true;
 }
 
 /* ================== Scores (localStorage) ================== */
@@ -1058,7 +1086,7 @@ function gameLoop(now){
   checkCollisions();
   spawnEnemy(delta);
 
-  if (gameTime - lastShopTime > 30000) showShop();
+  if (gameState==='playing' && gameTime - lastShopTime > 30000) showShop();
 
   draw();
   updateUI();
