@@ -19,7 +19,7 @@ Use **arrows or WASD** to move, **Space** to fire, **B** for the game's bomb, an
 | [index.html](index.html) | All of the game: page layout, styles, Canvas drawing, rules, inputs, and sound. |
 | [README.md](README.md) | Player-facing overview and controls. For exact current behavior, use this guide and the code. |
 | [vercel.json](vercel.json) | Static hosting configuration. Vercel serves the HTML page; it does not run the game logic. |
-| [tests/movement.test.cjs](tests/movement.test.cjs), [tests/shop.test.cjs](tests/shop.test.cjs) | Node regression checks for ship motion, the Sandworm entrance, prices, purchases, and duplicate shop closes. |
+| [tests/movement.test.cjs](tests/movement.test.cjs), [tests/shop.test.cjs](tests/shop.test.cjs), [tests/waves.test.cjs](tests/waves.test.cjs) | Node regression checks for ship motion, the Sandworm entrance, opening wave timing, prices, purchases, and duplicate shop closes. |
 
 **Where to open the code:** Search for `function gameLoop` near the bottom of `index.html`. Keep a second editor tab on the top of the same file so you can jump between the loop and the state it updates.
 
@@ -84,7 +84,7 @@ While Space stays held, `updatePlayer()` accumulates elapsed time until it's rea
 
 ### Watch a wave: Spawning → Updates → Power-ups
 
-`spawnEnemy()` decides whether to add a regular enemy this frame, choosing from weighted types and applying time-based caps or tiers. Normal enemies appear beyond the right edge. Mini-bosses use a separate timer. The Sandworm gets its first chance at about three minutes of game time; its phase starts at the lower-left and advances around the perimeter. The cyan Bouncer is a different enemy and reverses at its vertical bounds.
+`spawnEnemy()` decides whether to add a regular enemy this frame, choosing from weighted types and applying time-based caps or tiers. The first regular enemy spawns around 3 seconds in; until the first shop, `regularEnemyDue()` gives the next one a gap of 3.3–4.5 seconds. This keeps a slow start from depending on random per-frame rolls. After the first shop, the original time-scaled spawn chance takes over. Replay resets `nextOpeningEnemyAt`. Normal enemies appear beyond the right edge. Mini-bosses use a separate timer. The Sandworm gets its first chance at about three minutes of game time; its phase starts at the lower-left and advances around the perimeter. The cyan Bouncer is a different enemy and reverses at its vertical bounds.
 
 `updateEnemies()` is where types do different things. A dinosaur uses terrain height; the Bouncer changes heading at a boundary; the Sandworm converts its current phase into a position. Putting a new entry in the spawn pool alone won't give it unique movement or art: look at both `updateEnemies()` and `draw()`.
 
@@ -112,7 +112,7 @@ The two **Audio** sections do different work. The first creates a Web Audio cont
 For a safe first exercise, change only the ship's max speed in a local copy. Predict what changes and what stays the same, then test one-second straight and diagonal moves. Leave the weapon and enemy timings alone. Use the same method on a future patch: change one setting, predict where the result will show up, and check it at the game's actual controls.
 
 ```sh
-node --test tests/movement.test.cjs tests/shop.test.cjs
+node --test tests/movement.test.cjs tests/shop.test.cjs tests/waves.test.cjs
 ```
 
 The tests run the inline game script in a small mocked browser environment. They catch movement and shop regressions without a Canvas renderer; they do **not** prove that the game looks or feels right. In a real browser, smoke-test Start, steering, firing, entering and leaving the shop, and **Play Again**. A Vercel deployment is separate from a GitHub push; when checking the public build, verify the page is serving the intended revision before judging the change.

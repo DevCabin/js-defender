@@ -255,6 +255,7 @@ function resetGameVars(){
   bullets=[]; enemies=[]; explosions=[]; powerUps=[];
   cameraX=0; distanceTraveled=0; credits=0; lastShopTime=0; shopClosing=false;
   lastSandwormTime = -1;
+  nextOpeningEnemyAt=FIRST_OPENING_ENEMY_MS;
 
   upgrades = { plasma:0, missiles:0, homing:0, bombCapacity:0, torpedo:0 };
   updateShipLevelUI();
@@ -367,6 +368,10 @@ function saucerScaleForTier(tier){
 let credits = 0;
 let lastShopTime = 0, shopClosing = false;
 let lastSandwormTime = -1;
+const SHOP_INTERVAL_MS=30000;
+const FIRST_OPENING_ENEMY_MS=3200;
+const OPENING_GAP_MIN_MS=3300, OPENING_GAP_MAX_MS=4500;
+let nextOpeningEnemyAt=FIRST_OPENING_ENEMY_MS;
 const SANDWORM_FIRST_MS = 180000; // ~3 minutes
 const SANDWORM_COOLDOWN_MS = 90000;
 const SANDWORM_START_PHASE = .75; // bottom-left corner; next leg goes up
@@ -389,18 +394,24 @@ function spawnBouncer(spawnX){
   });
 }
 
+function regularEnemyDue(t,deltaTime){
+  // Restartable, bounded gaps until the first shop. Randomness still picks the enemy.
+  if(t<=SHOP_INTERVAL_MS){
+    if(t<nextOpeningEnemyAt)return false;
+    nextOpeningEnemyAt=t+OPENING_GAP_MIN_MS+Math.random()*(OPENING_GAP_MAX_MS-OPENING_GAP_MIN_MS);
+    return true;
+  }
+  const basePerSec=Math.min(.08+t*.0000012,4);
+  return Math.random()<(basePerSec/1000)*deltaTime;
+}
 function spawnEnemy(deltaTime){
   const t = gameTime;
-
-  // MORE ENEMIES
-  const basePerSec = Math.min(0.08 + t * 0.0000012, 4.0);
-  const p = (basePerSec/1000) * deltaTime;
 
   // Dinosaur cap
   const dinos = enemies.filter(e=>e.type==='dinosaur').length;
   const maxDinos = t<15000?0 : t<45000?2 : t<90000?3 : 4;
 
-  if (Math.random() < p){
+  if(regularEnemyDue(t,deltaTime)){
     let pool = ['fighter','bomber','dinosaur','bouncer','fighter','fighter'];
     let type = pool[Math.floor(Math.random()*pool.length)];
     if (type==='dinosaur' && dinos>=maxDinos) type = Math.random()<0.5 ? 'fighter' : 'bouncer';
@@ -1086,7 +1097,7 @@ function gameLoop(now){
   checkCollisions();
   spawnEnemy(delta);
 
-  if (gameState==='playing' && gameTime - lastShopTime > 30000) showShop();
+  if (gameState==='playing' && gameTime - lastShopTime > SHOP_INTERVAL_MS) showShop();
 
   draw();
   updateUI();
