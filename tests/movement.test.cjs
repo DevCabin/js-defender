@@ -58,3 +58,20 @@ test('Sandworm starts at the bottom and climbs smoothly at the same pace across 
   assert.ok(a.total>110&&a.total<125);
   assert.ok(Math.abs(a.total-b.total)<1e-6);
 });
+test('the ship pulls away from a Sandworm shot even with late-game speed scaling',()=>{
+  const {run,key}=boot();
+  run("bullets.push({x:0,y:308,heading:0,source:'sandworm',type:'enemyHoming',target:player,maxLifeMs:WORM_SHOT_LIFE_MS})");
+  key('keydown','ArrowRight');
+  for(let f=0;f<60;f++)run("updatePlayer(1/60,25);updateBullets(1.5,25,1/60)");
+  assert.ok(Math.abs(run('bullets[0].x')-235)<.1);
+  assert.ok(run('player.x-bullets[0].x')>150);
+  for(let f=0;f<145;f++)run("updatePlayer(1/60,25);updateBullets(1.5,25,1/60)");
+  assert.equal(run('bullets.length'),0);
+});
+test('Sandworm shots cannot snap around on a reversal',()=>{
+  const {run}=boot();
+  run("bullets.push({x:250,y:308,heading:0,source:'sandworm',type:'enemyHoming',target:player,maxLifeMs:WORM_SHOT_LIFE_MS})");
+  run('updateBullets(1.5,25,1/60)');
+  assert.ok(Math.abs(run('bullets[0].heading'))<=1.5/60+1e-9);
+  assert.ok(run('bullets[0].x')>250);
+});

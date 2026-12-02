@@ -385,6 +385,9 @@ const SANDWORM_COOLDOWN_MS = 90000;
 const SANDWORM_START_PHASE = .75; // bottom-left corner; next leg goes up
 const SANDWORM_SPEED = .055; // laps per unscaled second
 const SANDWORM_MARGIN = 30;
+const WORM_SHOT_SPEED=235; // pixels per second, not multiplied by the difficulty clock
+const WORM_SHOT_TURN=1.5; // radians per second
+const WORM_SHOT_LIFE_MS=3300;
 
 // NEW: Bouncer enemy
 function spawnBouncer(spawnX){
@@ -548,12 +551,22 @@ function updatePlayer(seconds, deltaTime){
   if(player.y>canvas.height-player.height){player.y=canvas.height-player.height;player.vy=0;}
 }
 
-function updateBullets(dt, deltaTime){
+function updateWormShot(b,seconds){
+  const target=b.target;
+  const desired=Math.atan2(target.y+target.height/2-b.y,target.x+target.width/2-b.x);
+  const difference=Math.atan2(Math.sin(desired-b.heading),Math.cos(desired-b.heading));
+  const maxTurn=WORM_SHOT_TURN*seconds;
+  b.heading+=Math.max(-maxTurn,Math.min(maxTurn,difference));
+  b.x+=Math.cos(b.heading)*WORM_SHOT_SPEED*seconds;
+  b.y+=Math.sin(b.heading)*WORM_SHOT_SPEED*seconds;
+}
+function updateBullets(dt, deltaTime, realSeconds){
   for (let i=bullets.length-1;i>=0;i--){
     let b = bullets[i];
 
+    const wormShot=b.source==='sandworm';
     if (b.type==='enemyHoming'){
-      b.lifeMs = (b.lifeMs||0) + deltaTime;
+      b.lifeMs = (b.lifeMs||0) + (wormShot?realSeconds*1000:deltaTime);
       if (!b.maxLifeMs) b.maxLifeMs = 4000 + Math.random()*3000;
       if (b.lifeMs >= b.maxLifeMs){ bullets.splice(i,1); continue; }
     }
@@ -565,7 +578,7 @@ function updateBullets(dt, deltaTime){
       b.vx += (tvx-b.vx)*k; b.vy += (tvy-b.vy)*k;
       let s=Math.hypot(b.vx,b.vy)||1; b.vx=(b.vx/s)*speed; b.vy=(b.vy/s)*speed;
     }
-    if (b.type==='enemyHoming' && b.target){
+    if (b.type==='enemyHoming' && b.target && !wormShot){
       let t=b.target; let dx=t.x+t.width/2-b.x; let dy=t.y+t.height/2-b.y;
       let dist=Math.hypot(dx,dy)||1; const speed=4.5, k=0.08;
       let tvx=(dx/dist)*speed, tvy=(dy/dist)*speed;
@@ -573,8 +586,8 @@ function updateBullets(dt, deltaTime){
       let s=Math.hypot(b.vx,b.vy)||1; b.vx=(b.vx/s)*speed; b.vy=(b.vy/s)*speed;
     }
 
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
+    if(wormShot)updateWormShot(b,realSeconds);
+    else{b.x+=b.vx*dt;b.y+=b.vy*dt;}
 
     if (b.x > cameraX+canvas.width+100 || b.x < cameraX-100 || b.y > canvas.height+50 || b.y < -50){
       bullets.splice(i,1); continue;
@@ -650,12 +663,11 @@ function updateEnemies(dt, deltaTime, realSeconds){
       if (e.shootTimerMs > sd){
         e.shootTimerMs = 0;
         const headX = e.x + e.width/2, headY = e.y + e.height/2;
-        for (let k=0;k<2;k++){
-          let dx = (player.x+player.width/2) - headX;
-          let dy = (player.y+player.height/2) - headY;
-          let d = Math.hypot(dx,dy)||1;
-          const sp = 4.8 + Math.random()*0.8;
-          bullets.push({ x: headX, y: headY, vx:(dx/d)*sp, vy:(dy/d)*sp, type:'enemyHoming', width:6, height:6, target:player, damage: Math.round(10 * e.weaponScale) });
+        const bearing=Math.atan2(player.y+player.height/2-headY,player.x+player.width/2-headX);
+        for(const offset of [-.12,.12]){
+          bullets.push({x:headX,y:headY,heading:bearing+offset,source:'sandworm',
+            type:'enemyHoming',width:6,height:6,target:player,maxLifeMs:WORM_SHOT_LIFE_MS,
+            damage:Math.round(10*e.weaponScale)});
         }
       }
     }
@@ -1092,7 +1104,7 @@ function gameLoop(now){
   const dt = delta / 16.67;
 
   updatePlayer(seconds, delta);
-  updateBullets(dt, delta);
+  updateBullets(dt, delta, seconds);
   updateEnemies(dt, delta, seconds);
   updatePowerUps(dt, delta);
   updateExplosions(delta);
