@@ -15,7 +15,7 @@ The whole game is in `index.html`. Start with `gameLoop()` near the end, then ju
 
 ## Restoration pass: ship and Sandworm
 
-The old control code treated its frame multiplier like seconds. A 60 FPS frame damped nearly all of the ship's speed, while many smaller frames behaved very differently. Now `updatePlayer()` takes elapsed seconds and targets 185 pixels per second. `glideAxis()` eases toward that speed while a direction is held and brakes sooner on release. It integrates velocity over the frame, so one long step and several short steps cover the same distance. WASD and arrows use the same controls; diagonal input is normalized. Enemy and weapon timing outside this change still uses the older game units.
+The old control code treated its frame multiplier like seconds. A 60 FPS frame damped nearly all of the ship's speed, while many smaller frames behaved very differently. Now `updatePlayer()` takes elapsed seconds and targets 235 pixels per second (up from 185), with the same easing and braking timings. `glideAxis()` eases toward that speed while a direction is held and brakes sooner on release. It integrates velocity over the frame, so one long step and several short steps cover the same distance. WASD and arrows use the same controls; diagonal input is normalized. Enemy and weapon timing outside this change still uses the older game units.
 
 The Sandworm used to spawn at the bottom, then snap to the top on its first update because its loop started in the wrong phase. Its first position now matches phase `.75`, the lower-left corner. That leg climbs continuously, taking about 4.5 seconds to reach the top. The cyan diamond Bouncer, enemy hit points, and shop balance are unchanged.
 
