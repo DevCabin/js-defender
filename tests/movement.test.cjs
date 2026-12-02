@@ -33,8 +33,8 @@ function flying(hz,keys){
 }
 test('one second of flight matches at 30, 60, and 120 FPS; releases coast briefly',()=>{
   const baseline=flying(60,['ArrowRight']);
-  assert.ok(baseline.displacement>239&&baseline.displacement<244);
-  assert.ok(baseline.coast>32&&baseline.coast<35);
+  assert.ok(baseline.displacement>263&&baseline.displacement<268);
+  assert.ok(baseline.coast>35&&baseline.coast<39);
   assert.ok(baseline.stopSpeed<.06);
   for(const hz of [30,120])assert.ok(Math.abs(flying(hz,['ArrowRight']).displacement-baseline.displacement)<1e-6);
 });

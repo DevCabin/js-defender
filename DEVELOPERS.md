@@ -70,7 +70,7 @@ start → playing ⇄ shop
 
 The key listeners lowercase key names and set flags in `keys`; releasing a key clears its flag. Switching out of the page or opening the shop clears held input. When the next frame calls `updatePlayer()`, it turns the four direction flags into horizontal and vertical intent. `Math.hypot(x,y)` supplies the length of that direction so diagonals don't give a speed bonus.
 
-`glideAxis()` eases current speed toward target speed, or toward zero on release. It calculates both the next velocity and the distance traveled during this step; that is why a second's motion can match at 30, 60, and 120 FPS. `SHIP_SPEED` is currently **293.75 px/s**. `SHIP_THRUST_TIME` and `SHIP_BRAKE_TIME` control how quickly the ship responds, separately from the speed limit. The ship stops at the vertical edges. Positive horizontal travel adds to the distance counter.
+`glideAxis()` eases current speed toward target speed, or toward zero on release. It calculates both the next velocity and the distance traveled during this step; that is why a second's motion can match at 30, 60, and 120 FPS. `SHIP_SPEED` is currently **323.125 px/s**. `SHIP_THRUST_TIME` and `SHIP_BRAKE_TIME` control how quickly the ship responds, separately from the speed limit. The ship stops at the vertical edges. Positive horizontal travel adds to the distance counter.
 
 The player moves in **world coordinates**; the camera follows. If the ship is at world x = 1,500 and `cameraX` is 900, the ship draws at screen x = 600. `draw()` uses `ctx.translate(-cameraX,0)` to apply this conversion to everything drawn in world coordinates. It offsets stars differently so they appear farther away.
 
