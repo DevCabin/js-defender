@@ -48,3 +48,7 @@ Ready for Vercel deployment with included `vercel.json` configuration.
 ---
 
 **🎉 STABLE RESTORE POINT** - Fully functional infinite arcade shooter!
+
+## Developer notes
+
+See [DEVELOPERS.md](DEVELOPERS.md) for setup, the game loop, and movement tests.
