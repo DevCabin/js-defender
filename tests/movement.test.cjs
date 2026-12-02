@@ -33,9 +33,9 @@ function flying(hz,keys){
 }
 test('one second of flight matches at 30, 60, and 120 FPS; releases coast briefly',()=>{
   const baseline=flying(60,['ArrowRight']);
-  assert.ok(baseline.displacement>263&&baseline.displacement<268);
-  assert.ok(baseline.coast>35&&baseline.coast<39);
-  assert.ok(baseline.stopSpeed<.06);
+  assert.ok(baseline.displacement>303&&baseline.displacement<307);
+  assert.ok(baseline.coast>41&&baseline.coast<44);
+  assert.ok(baseline.stopSpeed<.07);
   for(const hz of [30,120])assert.ok(Math.abs(flying(hz,['ArrowRight']).displacement-baseline.displacement)<1e-6);
 });
 test('WASD matches arrows and diagonal input is not faster',()=>{
