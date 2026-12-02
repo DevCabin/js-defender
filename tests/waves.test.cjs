@@ -40,3 +40,17 @@ test('boss timing and the legacy regular spawn chance still apply after the open
   random.value=0;
   assert.equal(run('regularEnemyDue(30001,16)'),true);
 });
+test('every enemy payout is tripled and then rounded to a multiple of five',()=>{
+  const run=boot({value:.9});
+  for(const [type,expected] of Object.entries({fighter:5,bomber:15,bouncer:20,dinosaur:30,boss:150,sandworm:360})){
+    assert.equal(run(`creditsForDefeat('${type}')`),expected);
+  }
+});
+test('a defeated fighter awards credits once without changing the score award',()=>{
+  const run=boot({value:.9});
+  run("enemies.push({type:'fighter',x:0,y:100,width:25,height:20,vx:0,vy:0,health:0})");
+  run("playExplosionSound=()=>{};updateEnemies(1,16,0.016);updateEnemies(1,16,0.016)");
+  assert.equal(run('credits'),5);
+  assert.equal(run('score'),100);
+  assert.equal(run('enemies.length'),0);
+});

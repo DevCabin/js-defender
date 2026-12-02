@@ -367,6 +367,12 @@ function saucerScaleForTier(tier){
   return { sizeUp, hpUp, wepUp };
 }
 
+const BASE_ENEMY_CREDITS={fighter:1,bomber:5,bouncer:6,dinosaur:10,boss:50,sandworm:120};
+function creditsForDefeat(type){
+  const base=BASE_ENEMY_CREDITS[type]??BASE_ENEMY_CREDITS.fighter;
+  return Math.round(base*3/5)*5;
+}
+
 let credits = 0;
 let lastShopTime = 0, shopClosing = false;
 let lastSandwormTime = -1;
@@ -678,13 +684,7 @@ function updateEnemies(dt, deltaTime, realSeconds){
       if (e.health<=0){
         createExplosion(e.x+e.width/2, e.y+e.height/2, e.type==='boss'||e.type==='sandworm'? 90:40);
         playExplosionSound();
-        let enemyCredits =
-          e.type==='sandworm' ? 120 :
-          e.type==='boss' ? 50 :
-          e.type==='dinosaur' ? 10 :
-          e.type==='bomber' ? 5 :
-          e.type==='bouncer' ? 6 : 1;
-        credits += enemyCredits;
+        credits += creditsForDefeat(e.type);
         score += e.type==='sandworm' ? 1200 :
                  e.type==='boss' ? 500 :
                  e.type==='dinosaur' ? 150 :
