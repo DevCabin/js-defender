@@ -1,22 +1,116 @@
-# JS Defender developer notes
+# JS Defender: junior developer walkthrough
 
-## Run it
+JS Defender is an endless side-scrolling arcade game. You pilot a ship over generated terrain, survive waves, and earn credits to spend at a shop during the run. The browser runs the entire game from one HTML file. There is no framework, build step, or game server.
 
-Open `index.html` in a modern browser, or serve the repository with `python -m http.server 8000` and visit `http://localhost:8000`. There are no game dependencies or build steps. Run `node --test tests/movement.test.cjs` for the movement regression checks. The tests use Node's built-in runner; Node is not needed to play.
+By the end of this guide you should be able to open the code, follow a key press all the way to a moving ship or a hit, and know which section to edit without accidentally changing another part of the game.
 
-## Follow the code
+## 1. Run it and know where to look
 
-The whole game is in `index.html`. Start with `gameLoop()` near the end, then jump to the function for the part you want to understand:
+Open [index.html](index.html) in a desktop browser. If you want a local URL and have Python installed, run this from the repository folder and visit http://localhost:8000:
 
-- `updatePlayer()`: controls, acceleration, camera follow, and the existing weapon triggers.
-- `spawnEnemy()` and `updateEnemies()`: which enemies appear and how each moves.
-- `draw()` and `updateUI()`: canvas sprites and HTML HUD.
-- `showShop()`, `purchaseUpgrade()` and `closeShop()`: the shop breaks up the run. The leaderboard is separate and uses browser storage.
+```sh
+python -m http.server 8000
+```
 
-## Restoration pass: ship and Sandworm
+Use **arrows or WASD** to move, **Space** to fire, **B** for the game's bomb, and **T** for the game's torpedo after buying that upgrade. **Enter** can start the run or close the shop. Play long enough to see the shop before reading its code. Use the browser console for runtime errors.
 
-The old control code treated its frame multiplier like seconds. A 60 FPS frame damped nearly all of the ship's speed, while many smaller frames behaved very differently. Now `updatePlayer()` takes elapsed seconds and targets 235 pixels per second (up from 185), with the same easing and braking timings. `glideAxis()` eases toward that speed while a direction is held and brakes sooner on release. It integrates velocity over the frame, so one long step and several short steps cover the same distance. WASD and arrows use the same controls; diagonal input is normalized. Enemy and weapon timing outside this change still uses the older game units.
+| File | What belongs there |
+| --- | --- |
+| [index.html](index.html) | All of the game: page layout, styles, Canvas drawing, rules, inputs, and sound. |
+| [README.md](README.md) | Player-facing overview and controls. For exact current behavior, use this guide and the code. |
+| [vercel.json](vercel.json) | Static hosting configuration. Vercel serves the HTML page; it does not run the game logic. |
+| [tests/movement.test.cjs](tests/movement.test.cjs) | Node regression checks for ship motion, keyboard parity, and the Sandworm entrance. |
 
-The Sandworm used to spawn at the bottom, then snap to the top on its first update because its loop started in the wrong phase. Its first position now matches phase `.75`, the lower-left corner. That leg climbs continuously, taking about 4.5 seconds to reach the top. The cyan diamond Bouncer, enemy hit points, and shop balance are unchanged.
+**Where to open the code:** Search for `function gameLoop` near the bottom of `index.html`. Keep a second editor tab on the top of the same file so you can jump between the loop and the state it updates.
 
-**Try this:** Tap a movement key, then hold it for a second and release. The tap should nudge the ship; the hold should ramp up smoothly. To tune how it feels, start with `SHIP_SPEED` and `SHIP_THRUST_TIME`, not the overall game-speed multiplier.
+## 2. The screen and the state are different things
+
+The HTML has two canvases. **`gameCanvas`** is the 1200 × 600 drawing surface for the world; **`powerMeter`** is the smaller shield bar. The ship, enemies, and shots are drawings, not HTML elements. Score, lives, bombs, elapsed time, parsecs, and ship level are ordinary HTML elements. Readouts can change because JavaScript writes their text. The start, shop, and game-over screens are positioned HTML overlays above the canvas. The CSS owns their appearance and the shop's fade; it doesn't decide when the shop opens.
+
+The script's **Canvas & Core** section grabs the canvas and its drawing context, and holds the run's shared data. **Entities & World** holds the player object and the arrays for terrain, stars, enemies, bullets, pickups, and explosions. The **Upgrades** section stores each upgrade as a tier from 0 to 3; `getShipLevel()` adds those tiers for the HUD. Nothing in the Canvas remembers any of this: `draw()` rebuilds the picture from the current state each frame.
+
+Separate these three kinds of numbers when editing:
+
+- **Simulation:** `player.x`, `player.vx`, and `enemy.health` tell you what is true right now.
+- **Presentation:** the position of a ship on screen depends on the camera. The shield bar turns a percentage into a width.
+- **Progress:** `score` is for the run's result; `credits` buy upgrades. Spending credits does not subtract points. Credits and upgrades reset next run; the local top-ten list does not.
+
+## 3. From page load to the next run
+
+1. **Init:** The last lines of the script load saved scores, render the start-screen leaderboard, and initialize terrain and stars. Sound is set up on the first key press or click. The animation loop does not run yet.
+2. **Start:** `startGame()` reads the player name, hides the start screen, and sets `gameState` to `playing`. `resetGameVars()` clears held keys, entities, timers, and upgrades and restores the ship and starting resources. The new world regenerates, then `startMainLoop()` records the current timestamp and requests the first frame.
+3. **Shop:** About 30 seconds into a run, the loop calls `showShop()`. The shop state prevents gameplay updates. `closeShop()` hides the overlay after its fade, returns to `playing`, and starts the loop with a fresh timestamp. It keeps the same player, terrain, and enemies.
+4. **Game over:** Collisions can drain the shield. When the shield reaches zero, a life is spent and the shield refills. With no lives left, `gameOver()` adds survival and distance bonuses to the score, saves it, and displays the game-over screen. **Play Again** calls `resetGame()` to return to the start screen; actually starting again calls `resetGameVars()`.
+
+```text
+start → playing ⇄ shop
+            ↓
+         gameOver → start
+```
+
+## 4. Read one frame in order
+
+`requestAnimationFrame` asks the browser for the next drawing opportunity. Its callback receives a timestamp, not a guaranteed 60 FPS step. `gameLoop(now)` exits if the game isn't playing; otherwise it measures the elapsed time, caps a very long frame at 100 ms, and updates `gameTime`.
+
+| Order inside gameLoop | What it hands to the next step |
+| --- | --- |
+| `updatePlayer()` | New ship position and camera position; may add player shots. |
+| `updateBullets()` | Moves and prunes projectiles. A falling bomb can affect nearby enemies here. |
+| `updateEnemies()` | Moves enemies, adds enemy shots, and removes defeated enemies or ones left behind. Defeats can add score, credits, and pickups. |
+| `updatePowerUps()`, `updateExplosions()` | Applies pickups to the player and expires old visual effects. |
+| `checkCollisions()` | Reduces health or shield for overlaps. It can trigger `gameOver()`. Because it runs after `updateEnemies()`, a regular projectile kill is normally paid out on the next update. |
+| `spawnEnemy()`, shop check | Adds new threats using the current camera and elapsed time; decides whether the shop should open. |
+| `draw()`, `updateUI()` | Draw the Canvas from state and update the HTML counters, then request another frame. |
+
+**Timing gotcha:** Ship movement and the Sandworm's travel use **unscaled seconds**. Several older systems still use milliseconds adjusted by `gameSpeed`, or use `dt`, which is that adjusted time divided by 16.67 ms. A `dt` around 1 means roughly one legacy game frame, not one second. Don't substitute those values for one another. The old ship slowdown came from mixing these units.
+
+## 5. Walk the code by following player actions
+
+### Hold Right: Input → Updates → Entities & World → FX & UI
+
+The key listeners lowercase key names and set flags in `keys`; releasing a key clears its flag. Switching out of the page or opening the shop clears held input. When the next frame calls `updatePlayer()`, it turns the four direction flags into horizontal and vertical intent. `Math.hypot(x,y)` supplies the length of that direction so diagonals don't give a speed bonus.
+
+`glideAxis()` eases current speed toward target speed, or toward zero on release. It calculates both the next velocity and the distance traveled during this step; that is why a second's motion can match at 30, 60, and 120 FPS. `SHIP_SPEED` is currently **235 px/s**. `SHIP_THRUST_TIME` and `SHIP_BRAKE_TIME` control how quickly the ship responds, separately from the speed limit. The ship stops at the vertical edges. Positive horizontal travel adds to the distance counter.
+
+The player moves in **world coordinates**; the camera follows. If the ship is at world x = 1,500 and `cameraX` is 900, the ship draws at screen x = 600. `draw()` uses `ctx.translate(-cameraX,0)` to apply this conversion to everything drawn in world coordinates. It offsets stars differently so they appear farther away.
+
+**Terrain and Stars:** `initTerrain()` seeds the first stretch with points. As you fly right, `generateTerrainSegment()` adds points ahead of the camera. `getTerrainHeight(x)` finds the neighboring points and blends their heights. The dinosaur and falling bombs query that same ground line, so terrain is not just decoration. The stars are initialized separately for the background. Generation is random, not a saved or repeatable map seed.
+
+### Hold Space: Input → Weapons → Updates → Collisions → FX & UI
+
+While Space stays held, `updatePlayer()` accumulates elapsed time until it's ready for the next shot. `shoot()` adds a projectile object at the ship's nose. Without upgrades it is a laser; the plasma tier can change the primary shot, and other purchased tiers can add extra shots. **B** uses a bomb from inventory; **T** needs an unlocked torpedo and a ready cooldown. Those handlers create objects in `bullets`; they don't draw directly.
+
+`updateBullets()` moves projectiles, steers the in-game homing ones, and removes those outside the play area. `checkCollision(a,b)` compares the rectangular bounds of two objects. If a shot overlaps an enemy, `checkCollisions()` deducts health and usually removes the shot. On the next pass, `updateEnemies()` sees any enemy at zero health, awards points and credits, and may call `spawnPowerUp()`. `draw()` and the HUD then show the new state.
+
+### Watch a wave: Spawning → Updates → Power-ups
+
+`spawnEnemy()` decides whether to add a regular enemy this frame, choosing from weighted types and applying time-based caps or tiers. Normal enemies appear beyond the right edge. Mini-bosses use a separate timer. The Sandworm gets its first chance at about three minutes of game time; its phase starts at the lower-left and advances around the perimeter. The cyan Bouncer is a different enemy and reverses at its vertical bounds.
+
+`updateEnemies()` is where types do different things. A dinosaur uses terrain height; the Bouncer changes heading at a boundary; the Sandworm converts its current phase into a position. Putting a new entry in the spawn pool alone won't give it unique movement or art: look at both `updateEnemies()` and `draw()`.
+
+`spawnPowerUp()` drops an item, and `updatePowerUps()` controls how it drifts, moves toward the ship, expires, and applies its effect on pickup. The pickup grants score and can refill bombs, restore shield, or add a life. `createExplosion()` starts a short visual effect, and `updateExplosions()` ages it out. Neither effect changes player input.
+
+### Spend credits: Spawning and Updates → Shop → Upgrades → Weapons
+
+Defeating enemies adds **credits**. `showShop()` reads that balance; `updateShopButtons()` renders each tier still available and highlights the offers you can afford. `purchaseUpgrade()` checks the balance and tier limit, deducts credits, increments the named tier, and redraws the choices. When play resumes, the shooting and pickup functions read the new tiers. The shop doesn't fire a projectile itself.
+
+### Hear or save the result: Audio and Scores
+
+The two **Audio** sections do different work. The first creates a Web Audio context after a user gesture; the later one contains `playSound()` and the short effects triggered by gameplay. This game synthesizes its sounds rather than loading audio assets. The scoring section reads and writes the `defenderHighScores` browser-storage key, sorts the entries, keeps the top ten, and renders them in the start and game-over overlays. Scores on one browser are not shared with another.
+
+## 6. Make your first change without getting lost
+
+| I want to change… | Start here | Retest this |
+| --- | --- | --- |
+| The speed limit or steering feel | `SHIP_SPEED`, `SHIP_THRUST_TIME`, `SHIP_BRAKE_TIME` | Tap, hold, release, reverse, and try a diagonal. Confirm a higher frame rate doesn't make flying faster. |
+| An enemy's silhouette or color | The corresponding branch of `draw()` | Check the art still lines up with the enemy's rectangle. If only the art changes, hit detection stays the same. |
+| How often a threat appears | `spawnEnemy()` or the boss timers | Check the opening minute and a later part of the run separately. |
+| An upgrade price | `updateShopButtons()`, then read `purchaseUpgrade()` | Try unaffordable and affordable purchases, then continue and check the purchased effect. |
+
+For a safe first exercise, change only the ship's max speed in a local copy. Predict what changes and what stays the same, then test one-second straight and diagonal moves. Leave the weapon and enemy timings alone. Use the same method on a future patch: change one setting, predict where the result will show up, and check it at the game's actual controls.
+
+```sh
+node --test tests/movement.test.cjs
+```
+
+The tests run the inline game script in a small mocked browser environment. They catch motion regressions without a Canvas renderer; they do **not** prove that the game looks or feels right. In a real browser, smoke-test Start, steering, firing, entering and leaving the shop, and **Play Again**. A Vercel deployment is separate from a GitHub push; when checking the public build, verify the page is serving the intended revision before judging the change.
