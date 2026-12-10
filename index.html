@@ -420,6 +420,11 @@ function addAirWingmate(lead){
   const y=lead.y<canvas.height*.5?lead.y+yGap:lead.y-yGap;
   enemies.push({...lead,x:lead.x+Math.max(128,lead.width+36),y:Math.max(45,Math.min(canvas.height-lead.height-75,y))});
 }
+const MINI_BOSS_SWEEP_RATE=.40; // radians per real second; about 8 seconds to climb
+function miniBossY(enemy, seconds){
+  const top=65, bottom=Math.max(top,canvas.height-enemy.height-28);
+  return top+(bottom-top)*(.5+.5*Math.cos(MINI_BOSS_SWEEP_RATE*seconds));
+}
 function spawnEnemy(deltaTime){
   const t = gameTime;
 
@@ -476,7 +481,7 @@ function spawnEnemy(deltaTime){
     const bossHealth = 10 + Math.floor(t/45000)*5;
     enemies.push({
       type:'boss', x:spawnX,
-      y: canvas.height/2 - 40 + (Math.random()*120 - 60),
+      y: miniBossY({height:60},0),
       width:80, height:60,
       vx: -1 - Math.floor(t/120000)*0.15, vy:0,
       health: bossHealth, maxHealth: bossHealth,
@@ -612,8 +617,10 @@ function updateEnemies(dt, deltaTime, realSeconds){
     e.x += e.vx * dt; e.y += e.vy * dt;
 
     if (e.type==='boss'){
-      e.moveTimer += deltaTime;
-      e.vy = Math.sin(e.moveTimer*0.05*0.06) * 120 * dt;
+      // Place the sprite on a bounded vertical sweep instead of adding frame-scaled
+      // velocity, which used to send it offscreen and then back up in a few frames.
+      e.moveTimer += realSeconds;
+      e.y = miniBossY(e,e.moveTimer);
     }
 
     if (e.type==='dinosaur'){

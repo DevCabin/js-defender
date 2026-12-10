@@ -78,3 +78,32 @@ test('Sandworm starts at the bottom and climbs smoothly at the same pace across 
   assert.ok(a.total>110&&a.total<125);
   assert.ok(Math.abs(a.total-b.total)<1e-6);
 });
+
+test('the red mini-boss rises slowly and stays visible as it sweeps at any frame rate',()=>{
+  const sample=(hz,pace)=>{
+    const {run}=boot();
+    run('gameTime=20001; spawnEnemy(16); enemies=enemies.filter(e=>e.type==="boss");');
+    return run(`(() => {
+      const boss=enemies[0],initial=boss.y;
+      let oneSecond=0,min=initial,max=initial,maxFrameTravel=0;
+      for(let frame=1;frame<=16*${hz};frame++){
+        const before=boss.y;
+        updateEnemies(${pace}*60/${hz},${pace}*1000/${hz},1/${hz});
+        if(frame===${hz})oneSecond=boss.y;
+        min=Math.min(min,boss.y);max=Math.max(max,boss.y);
+        maxFrameTravel=Math.max(maxFrameTravel,Math.abs(boss.y-before));
+        // Move the view with the boss to keep the simulated boss from moving out of range.
+        cameraX=boss.x-500;
+      }
+      return [initial,oneSecond,min,max,maxFrameTravel*${hz}];
+    })()`);
+  };
+  const [initial,oneSecond,min,max,peak]=sample(60,1);
+  assert.equal(initial,512);
+  assert.ok(initial-oneSecond>15&&initial-oneSecond<25);
+  assert.ok(min>=65&&min<66);
+  assert.equal(max,initial);
+  assert.ok(peak<90);
+  for(const [hz,pace] of [[30,1],[120,1],[60,1.5]])
+    assert.ok(Math.abs(sample(hz,pace)[1]-oneSecond)<1e-7);
+});

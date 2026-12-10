@@ -121,3 +121,8 @@ The tests run the inline game script in a small mocked browser environment. They
 ### Double-air playtest
 
 The 50%-faster flight preview now adds a wingmate to every regular fighter, bomber, or bouncer arrival. `addAirWingmate()` offsets both coordinates without drawing more random numbers; each pair shares the same initial enemy stats. The opening timer, later spawn rolls, ground dinosaur cap, bosses, and enemy stats are unchanged.
+
+
+### Red mini-boss movement
+
+The red mini-boss now enters low and rises in a bounded, eased sweep. `MINI_BOSS_SWEEP_RATE` controls that sweep in real seconds, independently of the old scaled `dt`. One climb takes about eight seconds, and its whole sprite stays inside the screen vertically. Its horizontal travel, shots, health, and spawn timing are unchanged, as is the Sandworm.
