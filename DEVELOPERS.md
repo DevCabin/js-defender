@@ -116,3 +116,8 @@ node --test tests/movement.test.cjs tests/shop.test.cjs tests/waves.test.cjs
 ```
 
 The tests run the inline game script in a small mocked browser environment. They catch movement and shop regressions without a Canvas renderer; they do **not** prove that the game looks or feels right. In a real browser, smoke-test Start, steering, firing, entering and leaving the shop, and **Play Again**. A Vercel deployment is separate from a GitHub push; when checking the public build, verify the page is serving the intended revision before judging the change.
+
+
+### Double-air playtest
+
+The 50%-faster flight preview now adds a wingmate to every regular fighter, bomber, or bouncer arrival. `addAirWingmate()` offsets both coordinates without drawing more random numbers; each pair shares the same initial enemy stats. The opening timer, later spawn rolls, ground dinosaur cap, bosses, and enemy stats are unchanged.

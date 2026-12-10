@@ -413,6 +413,13 @@ function regularEnemyDue(t,deltaTime){
   const basePerSec=Math.min(.08+t*.0000012,4);
   return Math.random()<(basePerSec/1000)*deltaTime;
 }
+function addAirWingmate(lead){
+  // Clone the same regular airborne enemy without another RNG draw or changing spawn timing.
+  // Offset both axes so the two ships enter as separate targets, not stacked hitboxes.
+  const yGap=Math.max(82,lead.height+18);
+  const y=lead.y<canvas.height*.5?lead.y+yGap:lead.y-yGap;
+  enemies.push({...lead,x:lead.x+Math.max(128,lead.width+36),y:Math.max(45,Math.min(canvas.height-lead.height-75,y))});
+}
 function spawnEnemy(deltaTime){
   const t = gameTime;
 
@@ -459,6 +466,7 @@ function spawnEnemy(deltaTime){
         weaponScale
       });
     }
+    if (type==='fighter'||type==='bomber'||type==='bouncer') addAirWingmate(enemies[enemies.length-1]);
   }
 
   // Legacy mini-boss

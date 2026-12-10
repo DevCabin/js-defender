@@ -54,3 +54,26 @@ test('a defeated fighter awards credits once without changing the score award',(
   assert.equal(run('score'),100);
   assert.equal(run('enemies.length'),0);
 });
+
+test('every scheduled regular air arrival produces two separated enemies of the same type',()=>{
+  for(const [roll,type] of [[.04,'fighter'],[.2,'bomber'],[.58,'bouncer']]){
+    const run=boot({value:roll});
+    run('gameTime=3200;spawnEnemy(16)');
+    assert.equal(run('enemies.length'),2,type);
+    assert.equal(run('enemies.map(e=>e.type).join()'),type+','+type);
+    assert.equal(run('enemies[0].health'),run('enemies[1].health'));
+    assert.ok(run('enemies[1].x-enemies[0].x')>=128);
+    assert.ok(run('Math.abs(enemies[1].y-enemies[0].y)')>=75);
+    assert.ok(run('enemies[1].y>=45&&enemies[1].y+enemies[1].height<=canvas.height-75'));
+    run('gameTime=3201;spawnEnemy(16)');
+    assert.equal(run('enemies.length'),2);
+  }
+});
+test('late regular air spawns double, but ground and bosses do not',()=>{
+  const random={value:.38},run=boot(random);
+  run('resetGameVars(); initTerrain(); gameTime=15200;spawnEnemy(16)');
+  assert.equal(run('enemies.map(e=>e.type).join()'),'dinosaur');
+  random.value=0;
+  run('enemies=[];gameTime=180001;spawnEnemy(16)');
+  assert.equal(run('enemies.map(e=>e.type).join()'),'fighter,fighter,boss,sandworm');
+});
