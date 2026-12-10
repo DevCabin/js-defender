@@ -25,23 +25,43 @@ function flying(hz,keys){
   const game=boot(),{run}=game;
   keys.forEach(key=>game.key('keydown',key));
   for(let f=0;f<hz;f++)run(`updatePlayer(1/${hz}, 1000/${hz})`);
-  const displacement=run('Math.hypot(player.x-100,player.y-300)');
+  const displacement=run('player.x-100');
+  const climb=run('300-player.y');
   const before=run('player.x');
   keys.forEach(key=>game.key('keyup',key));
   for(let f=0;f<hz;f++)run(`updatePlayer(1/${hz}, 1000/${hz})`);
-  return {displacement,coast:run('player.x')-before,stopSpeed:run('Math.abs(player.vx)')};
+  return {displacement,climb,coast:run('player.x')-before,stopSpeed:run('Math.abs(player.vx)')};
 }
 test('one second of flight matches at 30, 60, and 120 FPS; releases coast briefly',()=>{
   const baseline=flying(60,['ArrowRight']);
-  assert.ok(baseline.displacement>263&&baseline.displacement<268);
-  assert.ok(baseline.coast>35&&baseline.coast<39);
-  assert.ok(baseline.stopSpeed<.06);
+  assert.ok(baseline.displacement>394.5&&baseline.displacement<402);
+  assert.ok(baseline.coast>52.5&&baseline.coast<58.5);
+  assert.ok(baseline.stopSpeed<.09);
   for(const hz of [30,120])assert.ok(Math.abs(flying(hz,['ArrowRight']).displacement-baseline.displacement)<1e-6);
 });
-test('WASD matches arrows and diagonal input is not faster',()=>{
+test('WASD and arrows match, and climbs or dives do not take away forward speed',()=>{
   const baseline=flying(60,['ArrowRight']).displacement;
   assert.ok(Math.abs(flying(60,['D']).displacement-baseline)<1e-6);
-  assert.ok(Math.abs(flying(60,['d','w']).displacement-baseline)<1e-6);
+  for(const keys of [['d','w'],['d','s'],['ArrowRight','ArrowDown']]){
+    const flight=flying(60,keys);
+    assert.ok(Math.abs(flight.displacement-baseline)<1e-6);
+    assert.ok(Math.abs(flight.climb)>250);
+  }
+  assert.equal(flying(60,['ArrowUp']).displacement,0);
+  assert.ok(Math.abs(flying(60,['ArrowUp']).climb-flying(60,['d','w']).climb)<1e-6);
+});
+test('tapping up or down after reaching cruise does not decelerate the forward scroll',()=>{
+  const {run,key}=boot();
+  key('keydown','ArrowRight');
+  run('for(let i=0;i<240;i++)updatePlayer(1/120,1000/120)');
+  const prior=run('player.vx');
+  assert.ok(Math.abs(prior-323.125*1.5)<.02);
+  for(const z of ['ArrowUp','ArrowDown']){
+    key('keydown',z);
+    run('for(let i=0;i<120;i++)updatePlayer(1/120,1000/120)');
+    key('keyup',z);
+    assert.ok(run('player.vx')>=prior);
+  }
 });
 test('Sandworm starts at the bottom and climbs smoothly at the same pace across frame rates',()=>{
   const sample=hz=>{

@@ -68,9 +68,9 @@ start → playing ⇄ shop
 
 ### Hold Right: Input → Updates → Entities & World → FX & UI
 
-The key listeners lowercase key names and set flags in `keys`; releasing a key clears its flag. Switching out of the page or opening the shop clears held input. When the next frame calls `updatePlayer()`, it turns the four direction flags into horizontal and vertical intent. `Math.hypot(x,y)` supplies the length of that direction so diagonals don't give a speed bonus.
+The key listeners lowercase key names and set flags in `keys`; releasing a key clears its flag. Switching out of the page or opening the shop clears held input. When the next frame calls `updatePlayer()`, it turns the four direction flags into horizontal and vertical intent. The axes are independent: a vertical input never reduces forward speed. A diagonal covers more total ground than a straight line because both axes are moving.
 
-`glideAxis()` eases current speed toward target speed, or toward zero on release. It calculates both the next velocity and the distance traveled during this step; that is why a second's motion can match at 30, 60, and 120 FPS. `SHIP_SPEED` is currently **323.125 px/s**. `SHIP_THRUST_TIME` and `SHIP_BRAKE_TIME` control how quickly the ship responds, separately from the speed limit. The ship stops at the vertical edges. Positive horizontal travel adds to the distance counter.
+`glideAxis()` eases current speed toward target speed, or toward zero on release. It calculates both the next velocity and the distance traveled during this step; that is why a second's motion can match at 30, 60, and 120 FPS. `SHIP_HORIZONTAL_SPEED` is **484.6875 px/s**, 50% above the previous live top speed. `SHIP_VERTICAL_SPEED` remains **323.125 px/s**. `SHIP_THRUST_TIME` and `SHIP_BRAKE_TIME` control how quickly the ship responds, separately from the speed limit. The ship stops at the vertical edges. Positive horizontal travel adds to the distance counter.
 
 The player moves in **world coordinates**; the camera follows. If the ship is at world x = 1,500 and `cameraX` is 900, the ship draws at screen x = 600. `draw()` uses `ctx.translate(-cameraX,0)` to apply this conversion to everything drawn in world coordinates. It offsets stars differently so they appear farther away.
 
@@ -104,7 +104,7 @@ The two **Audio** sections do different work. The first creates a Web Audio cont
 
 | I want to change… | Start here | Retest this |
 | --- | --- | --- |
-| The speed limit or steering feel | `SHIP_SPEED`, `SHIP_THRUST_TIME`, `SHIP_BRAKE_TIME` | Tap, hold, release, reverse, and try a diagonal. Confirm a higher frame rate doesn't make flying faster. |
+| The speed limit or steering feel | `SHIP_HORIZONTAL_SPEED`, `SHIP_VERTICAL_SPEED`, `SHIP_THRUST_TIME`, `SHIP_BRAKE_TIME` | Tap, hold, release, reverse, and try a diagonal. Confirm a higher frame rate doesn't make flying faster. |
 | An enemy's silhouette or color | The corresponding branch of `draw()` | Check the art still lines up with the enemy's rectangle. If only the art changes, hit detection stays the same. |
 | How often a threat appears | `spawnEnemy()` or the boss timers | Check the opening minute and a later part of the run separately. |
 | An upgrade price | `upgradeCatalog` and `getUpgradeOffer()`, then read `purchaseUpgrade()` | Try unaffordable and affordable purchases, then continue and check the purchased effect. |

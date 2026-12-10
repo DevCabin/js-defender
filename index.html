@@ -172,7 +172,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)clearKeys()
 
 /* ================== Entities & World ================== */
 // Ship motion uses real seconds. Other entities still use their legacy frame units.
-const SHIP_SPEED=323.125;
+const SHIP_VERTICAL_SPEED=323.125;
+const SHIP_HORIZONTAL_SPEED=SHIP_VERTICAL_SPEED*1.5;
 const SHIP_THRUST_TIME=.18;
 const SHIP_BRAKE_TIME=.115;
 let player = {
@@ -520,9 +521,9 @@ function glideAxis(velocity,target,seconds){
 function updatePlayer(seconds, deltaTime){
   const x=Number(Boolean(keys.arrowright||keys.d))-Number(Boolean(keys.arrowleft||keys.a));
   const y=Number(Boolean(keys.arrowdown||keys.s))-Number(Boolean(keys.arrowup||keys.w));
-  const speed=SHIP_SPEED/Math.max(1,Math.hypot(x,y));
-  const horizontal=glideAxis(player.vx,x*speed,seconds);
-  const vertical=glideAxis(player.vy,y*speed,seconds);
+  // The scrolling pace is independent of climbing or diving.
+  const horizontal=glideAxis(player.vx,x*SHIP_HORIZONTAL_SPEED,seconds);
+  const vertical=glideAxis(player.vy,y*SHIP_VERTICAL_SPEED,seconds);
   player.vx=horizontal.velocity;player.vy=vertical.velocity;
 
   if (keys[' '] && gameState==='playing'){
